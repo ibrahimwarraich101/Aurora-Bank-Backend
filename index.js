@@ -39,9 +39,24 @@ const auditLogRoutes = require("./routes/auditLogRoutes");
 const authRoutes = require("./routes/authRoutes");
 const employeeRoutes = require("./routes/employeeRoutes");
 const adminRoutes = require("./routes/adminRoutes");
-const { asyncLocalStorage } = require("./db");
+const { connectDB, asyncLocalStorage } = require("./db");
 const cron = require("node-cron");
 const { cleanupGuestSessions } = require("./utils/guestUtils");
+
+app.get("/", (req, res) => res.send("Aurora Bank CBS Backend running!"));
+
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+  } catch (error) {
+    console.error("Database unavailable", error.name, error.code);
+    return res.status(503).json({ error: "Database unavailable. Please try again shortly." });
+  }
+  if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
+    return res.status(503).json({ error: "Authentication service unavailable." });
+  }
+  next();
+});
 
 // Extract Guest Session ID globally
 app.use((req, res, next) => {
@@ -64,7 +79,7 @@ app.use((req, res, next) => {
 });
 
 // Run cleanup job every 30 minutes
-cron.schedule("*/30 * * * *", () => {
+if (!process.env.VERCEL) cron.schedule("*/30 * * * *", () => {
   console.log("🧹 Running scheduled guest session cleanup...");
   cleanupGuestSessions();
 });
@@ -79,12 +94,9 @@ app.use("/auth", authRoutes);
 app.use("/employees", employeeRoutes);
 app.use("/admin", adminRoutes);
 
-// Test server
-app.get("/", (req, res) => res.send("Aurora Bank CBS Backend running!"));
-
 // Start server
-if (process.env.NODE_ENV !== 'production') {
+if (require.main === module && !process.env.VERCEL) {
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
 }
 
-module.exports = app;
+module.exports = app;

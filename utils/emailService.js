@@ -13,16 +13,6 @@ const transporter = nodemailer.createTransport({
   // which is more reliable for low-volume applications.
 });
 
-// Verify connection on startup with more detailed logging
-transporter.verify((error, success) => {
-  if (error) {
-    console.error("❌ Email System Error:", error);
-    console.log("Check if EMAIL_USER and EMAIL_PASS are correct in your .env file.");
-  } else {
-    console.log("✅ Email System Ready (Direct Connection)");
-  }
-});
-
 /**
  * Generic helper to send mail with error logging
  */

@@ -6,18 +6,19 @@ dotenv.config();
 
 const asyncLocalStorage = new AsyncLocalStorage();
 
+// Share a cold start across requests, but allow a retry after a failed connection.
+let connecting;
 const connectDB = async () => {
-  try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/aurora_bank");
-    console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-  } catch (error) {
-    console.error(`❌ MongoDB connection error: ${error.message}`);
-    process.exit(1);
+  if (mongoose.connection.readyState === 1) return mongoose;
+  if (!connecting) {
+    const uri = process.env.MONGODB_URI ||
+      (process.env.NODE_ENV !== "production" && "mongodb://localhost:27017/aurora_bank");
+    if (!uri) throw new Error("MONGODB_URI is required");
+    connecting = mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 })
+      .finally(() => { connecting = undefined; });
   }
+  return connecting;
 };
-
-// Start connection
-connectDB();
 
 /**
  * Multi-tenant helper: Returns the connection for the current context
