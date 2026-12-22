@@ -1,7 +1,6 @@
-const mongoose = require('mongoose');
+const { movement, validAmount } = require("./movement");
 const Account = require('../models/accountModel');
 const Customer = require('../models/customerModel');
-const Transaction = require('../models/transactionModel');
 const AuditLog = require('../models/auditLogModel');
 
 const AccountController = {
@@ -10,7 +9,9 @@ const AccountController = {
     try {
       const { CustomerID, Type, Balance } = req.body;
       const CustomerModel = Customer.get();
-      const AccountModel = Account.get();
+      if (Balance !== undefined && !validAmount(Balance)) {
+        return res.status(400).json({ error: "Invalid opening balance" });
+      }
 
       if (req.user.role === "employee") {
         const customer = await CustomerModel.findOne({ _id: CustomerID, created_by: req.user.id });
@@ -19,20 +20,17 @@ const AccountController = {
         }
       }
 
-      const accountId = await Account.createAccount({ CustomerID, Type, Balance });
-      
-      // Update created_by
-      await AccountModel.findByIdAndUpdate(accountId, { created_by: req.user.id });
+      const account = await Account.createAccount({ CustomerID, Type, Balance, created_by: req.user.id });
 
       await AuditLog.logOperation({
         Operation: "INSERT",
         TableAffected: "Account",
         User: req.user.email,
-        RecordID: accountId,
+        RecordID: account._id,
         Details: `New ${Type} account created with balance $${Balance}`
       });
 
-      res.json({ success: true, AccountNo: accountId });
+      res.json({ success: true, AccountNo: account.accountNo });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -62,6 +60,7 @@ const AccountController = {
         Type: acc.type,
         Balance: acc.balance,
         Status: acc.status,
+        CustomerID: acc.customerId?._id || 'N/A',
         CustomerName: acc.customerId?.name || 'N/A',
         CNIC: acc.customerId?.cnic || 'N/A',
         CreatedAt: acc.createdAt
@@ -96,86 +95,8 @@ const AccountController = {
     }
   },
 
-  // Deposit
-  async deposit(req, res) {
-    const { AccountNo, Amount } = req.body;
-    const AccountModel = Account.get();
-    const TransactionModel = Transaction.get();
-    
-    // In guest mode, we don't need real transactions for now if sessions are not supported by the driver configuration
-    // But for simplicity, let's just use normal save if session fails or is not provided
-    try {
-      const account = await AccountModel.findOne({ accountNo: AccountNo });
-      if (!account) throw new Error("Account not found");
-
-      if (req.user.role === "employee" && account.created_by?.toString() !== req.user.id) {
-        throw new Error("You can only deposit into your own accounts");
-      }
-
-      account.balance += parseFloat(Amount);
-      await account.save();
-
-      const transaction = new TransactionModel({
-        toAccount: AccountNo,
-        amount: Amount,
-        type: 'Deposit',
-        created_by: req.user.id
-      });
-      const txResult = await transaction.save();
-
-      await AuditLog.logOperation({
-        Operation: "COMMIT",
-        TableAffected: "Account",
-        User: req.user.email,
-        RecordID: txResult._id,
-        Details: `Deposit of Rs. ${Amount} to account #${AccountNo}. New balance: Rs. ${account.balance}`
-      });
-
-      res.json({ success: true, newBalance: account.balance });
-    } catch (err) {
-      res.status(500).json({ success: false, error: err.message });
-    }
-  },
-
-  // Withdraw
-  async withdraw(req, res) {
-    const { AccountNo, Amount } = req.body;
-    const AccountModel = Account.get();
-    const TransactionModel = Transaction.get();
-    
-    try {
-      const account = await AccountModel.findOne({ accountNo: AccountNo });
-      if (!account) throw new Error("Account not found");
-      if (account.balance < Amount) throw new Error("Insufficient balance");
-
-      if (req.user.role === "employee" && account.created_by?.toString() !== req.user.id) {
-        throw new Error("You can only withdraw from your own accounts");
-      }
-
-      account.balance -= parseFloat(Amount);
-      await account.save();
-
-      const transaction = new TransactionModel({
-        fromAccount: AccountNo,
-        amount: Amount,
-        type: 'Withdraw',
-        created_by: req.user.id
-      });
-      const txResult = await transaction.save();
-
-      await AuditLog.logOperation({
-        Operation: "COMMIT",
-        TableAffected: "Account",
-        User: req.user.email,
-        RecordID: txResult._id,
-        Details: `Withdrawal of Rs. ${Amount} from account #${AccountNo}. New balance: Rs. ${account.balance}`
-      });
-
-      res.json({ success: true, newBalance: account.balance });
-    } catch (err) {
-      res.status(500).json({ success: false, error: err.message });
-    }
-  },
+  deposit: movement("Deposit"),
+  withdraw: movement("Withdraw"),
 
   // Delete account
   async deleteAccount(req, res) {

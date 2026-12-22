@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/userModel");
 const Customer = require("../models/customerModel");
 const Account = require("../models/accountModel");
@@ -9,7 +10,7 @@ const DashboardController = {
     try {
       if (req.user.role === "admin" || req.user.role === "guest") {
         const totalEmployees = await User.get().countDocuments({ role: 'employee' });
-        const totalCustomers = await Customer.getAll().then(res => res.length);
+
         
         const AccountModel = Account.accountSchema ? require('../db').getModel('Account', Account.accountSchema) : null;
         const totalAccounts = await AccountModel.countDocuments();
@@ -47,7 +48,7 @@ const DashboardController = {
           }
         });
       } else {
-        const userId = req.user.id;
+        const userId = new mongoose.Types.ObjectId(req.user.id);
         const CustomerModel = Customer.get();
         const AccountModel = Account.get();
         const TransactionModel = Transaction.get();
@@ -72,7 +73,7 @@ const DashboardController = {
             totalAccounts,
             totalBalance,
             totalTransactions,
-            recentTransactions: recentTransactions.map(t => ({ ...t.toObject(), DateTime: t.dateTime })),
+            recentTransactions: recentTransactions.map(require("../utils/views").transactionView),
           }
         });
       }
@@ -82,4 +83,4 @@ const DashboardController = {
   }
 };
 
-module.exports = DashboardController;
+module.exports = DashboardController;

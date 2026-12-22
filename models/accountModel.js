@@ -4,6 +4,7 @@ const { getModel } = require('../db');
 const { customerSchema } = require('./customerModel');
 
 const accountSchema = new mongoose.Schema({
+  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
   accountNo: { type: String, unique: true, required: true },
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true },
   type: { type: String, enum: ['Savings', 'Current', 'Business'], required: true },
@@ -17,7 +18,7 @@ const getCustomer = () => getModel('Customer', customerSchema);
 
 const AccountModel = {
   get: getAccount,
-  async createAccount({ CustomerID, Type, Balance = 0 }) {
+  async createAccount({ CustomerID, Type, Balance = 0, created_by }) {
     if (!CustomerID || !Type) {
       throw new Error("CustomerID and Type are required");
     }
@@ -36,6 +37,7 @@ const AccountModel = {
       accountNo,
       customerId: CustomerID,
       type: Type,
+      created_by,
       balance: Balance
     });
 
@@ -48,7 +50,7 @@ const AccountModel = {
       Details: `Created ${Type} account for Customer ${CustomerID}`
     });
 
-    return result._id;
+    return result;
   },
 
   async getAccounts() {
@@ -88,4 +90,4 @@ const AccountModel = {
 };
 
 module.exports = AccountModel;
-module.exports.accountSchema = accountSchema;
+module.exports.accountSchema = accountSchema;

@@ -3,6 +3,7 @@ const { getModel } = require('../db');
 const AuditLog = require("./auditLogModel");
 
 const customerSchema = new mongoose.Schema({
+  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
   name: { type: String, required: true },
   cnic: { type: String, required: true, unique: true },
   contact: { type: String, required: true },
@@ -28,6 +29,7 @@ const Customer = {
     const customer = new CustomerModel({
       name: Name,
       cnic: CNIC,
+      created_by: data.created_by,
       contact: Contact
     });
 

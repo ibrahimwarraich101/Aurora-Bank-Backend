@@ -11,7 +11,7 @@ const AuditLogController = {
         // For simplicity, let's just return all logs for admin and filtered for users if needed
         logs = await AuditLogModel.getAllLogs(); // Adjust based on requirements
       }
-      res.json(logs);
+      res.json(logs.map(require("../utils/views").logView));
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -30,7 +30,7 @@ const AuditLogController = {
     try {
       const { table } = req.params;
       const logs = await AuditLogModel.getLogsByTable(table);
-      res.json(logs);
+      res.json(logs.map(require("../utils/views").logView));
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -40,7 +40,7 @@ const AuditLogController = {
     try {
       const { operation } = req.params;
       const logs = await AuditLogModel.getLogsByOperation(operation);
-      res.json(logs);
+      res.json(logs.map(require("../utils/views").logView));
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }

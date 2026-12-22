@@ -40,19 +40,19 @@ async function seedGuestData(conn, role) {
   });
 
   // Seed Customers
-  const c1 = await Customer.create({ name: 'Alice Smith', cnic: '1234567890123', contact: '03001234567' });
-  const c2 = await Customer.create({ name: 'Bob Johnson', cnic: '9876543210987', contact: '03119876543' });
+  const c1 = await Customer.create({ created_by: employeeGuest._id, name: 'Alice Smith', cnic: '1234567890123', contact: '03001234567' });
+  const c2 = await Customer.create({ created_by: employeeGuest._id, name: 'Bob Johnson', cnic: '9876543210987', contact: '03119876543' });
 
   // Seed Accounts
   await Account.create([
-    { accountNo: 'G-1001', customerId: c1._id, balance: 50000, type: 'Savings', created_by: adminGuest._id },
+    { accountNo: 'G-1001', customerId: c1._id, balance: 50000, type: 'Savings', created_by: employeeGuest._id },
     { accountNo: 'G-1002', customerId: c2._id, balance: 120000, type: 'Current', created_by: employeeGuest._id }
   ]);
 
   // Seed Transactions
   await Transaction.create([
-    { toAccount: 'G-1001', amount: 10000, type: 'Deposit', dateTime: new Date(Date.now() - 86400000) },
-    { fromAccount: 'G-1002', toAccount: 'G-1001', amount: 5000, type: 'Transfer' }
+    { toAccount: 'G-1001', created_by: employeeGuest._id, amount: 10000, type: 'Deposit', dateTime: new Date(Date.now() - 86400000) },
+    { fromAccount: 'G-1002', toAccount: 'G-1001', created_by: employeeGuest._id, amount: 5000, type: 'Transfer' }
   ]);
 
   return role === 'admin' 

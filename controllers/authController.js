@@ -97,6 +97,7 @@ const changePassword = async (req, res) => {
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
+    user.resetDigest = user.resetExpires = undefined;
     await user.save();
 
     await AuditLog.logOperation({
@@ -133,25 +134,58 @@ const updateProfile = async (req, res) => {
       { new: true }
     ).select('-password');
 
-    res.json({ success: true, user: updatedUser });
+    res.json({ success: true, user: { id: updatedUser._id, name: updatedUser.name, role: updatedUser.role, email: updatedUser.email, isGuest: !!req.user.isGuest } });
   } catch (err) {
     console.error("Update profile error:", err);
     res.status(500).json({ error: "Internal server error" });
   }
 };
 
+const crypto = require("node:crypto");
+const mail = require("../utils/emailService");
+const digest = token => crypto.createHash("sha256").update(token).digest("hex");
+
 const forgotPassword = async (req, res) => {
+  const { email } = req.body;
+  if (typeof email !== "string" || !email.trim()) {
+    return res.status(400).json({ error: "Enter an email address." });
+  }
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    return res.status(503).json({ error: "Password recovery is unavailable." });
+  }
   try {
-    const { email } = req.body;
-    const UserModel = User.get();
-    const user = await UserModel.findOne({ email });
-    if (!user) {
-      return res.status(400).json({ error: "Email not found" });
+    const token = crypto.randomBytes(32).toString("hex");
+    const user = await User.get().findOneAndUpdate(
+      { email: email.trim(), is_active: true },
+      { $set: { resetDigest: digest(token), resetExpires: new Date(Date.now() + 3600000) } }
+    );
+    if (user) {
+      const url = new URL("/reset-password", process.env.FRONTEND_URL || "https://aurora-bankfrontend.vercel.app");
+      url.hash = token;
+      await mail.sendForgotPasswordEmail(user.email, url.href);
     }
-    res.json({ success: true, message: "A password reset link has been sent to your email" });
-  } catch (err) {
-    res.status(500).json({ error: "Internal server error" });
+    res.json({ success: true });
+  } catch {
+    res.status(503).json({ error: "Unable to send reset instructions. Please try again later." });
   }
 };
 
-module.exports = { login, changePassword, updateProfile, forgotPassword, guestLogin };
+const resetPassword = async (req, res) => {
+  const { token, password } = req.body;
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) ||
+      typeof password !== "string" || password.length < 12 || Buffer.byteLength(password) > 72) {
+    return res.status(400).json({ error: "Check your link and use a password of at least 12 characters (72 bytes maximum)." });
+  }
+  try {
+    const user = await User.get().findOneAndUpdate(
+      { resetDigest: digest(token), resetExpires: { $gt: new Date() }, is_active: true },
+      { $set: { password: await bcrypt.hash(password, 10) }, $unset: { resetDigest: 1, resetExpires: 1 } }
+    );
+    if (!user) return res.status(400).json({ error: "This reset link is invalid or expired." });
+    res.json({ success: true });
+  } catch {
+    res.status(503).json({ error: "Unable to reset password." });
+  }
+};
+
+module.exports = { login, changePassword, updateProfile, forgotPassword, resetPassword, guestLogin };

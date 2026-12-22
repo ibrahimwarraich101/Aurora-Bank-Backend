@@ -3,6 +3,7 @@ const AuditLog = require('./auditLogModel');
 const { getModel } = require('../db');
 
 const transactionSchema = new mongoose.Schema({
+  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
   fromAccount: { type: String, default: null },
   toAccount: { type: String, default: null },
   amount: { type: Number, required: true },

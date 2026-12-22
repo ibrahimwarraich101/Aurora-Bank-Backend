@@ -7,6 +7,7 @@ const { verifyRecaptcha } = require("../middleware/recaptcha");
 
 router.post("/login", verifyRecaptcha, authController.login);
 router.post("/guest", verifyRecaptcha, authController.guestLogin);
+router.post("/reset-password", verifyRecaptcha, authController.resetPassword);
 router.post("/forgot-password", verifyRecaptcha, authController.forgotPassword);
 router.post("/change-password", verifyToken, verifyRecaptcha, authController.changePassword);
 router.put("/profile", verifyToken, verifyRecaptcha, authController.updateProfile);

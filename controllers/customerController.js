@@ -12,7 +12,7 @@ const getAllCustomers = async (req, res) => {
     } else {
       customers = await CustomerModel.find({ created_by: req.user.id }).sort({ createdAt: -1 });
     }
-    res.json(customers);
+    res.json(customers.map(require("../utils/views").customerView));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -21,9 +21,9 @@ const getAllCustomers = async (req, res) => {
 const createCustomer = async (req, res) => {
   try {
     const customerData = {
-      Name: req.body.name,
-      CNIC: req.body.cnic,
-      Contact: req.body.contact,
+      Name: req.body.Name ?? req.body.name,
+      CNIC: req.body.CNIC ?? req.body.cnic,
+      Contact: req.body.Contact ?? req.body.contact,
       created_by: req.user.id
     };
 
@@ -34,7 +34,7 @@ const createCustomer = async (req, res) => {
       TableAffected: "Customer",
       User: req.user.email,
       RecordID: result._id,
-      Details: `Customer ${req.body.name} created`
+      Details: `Customer ${req.body.Name ?? req.body.name} created`
     });
 
     res.json({ message: "Customer created", id: result._id });
@@ -77,4 +77,4 @@ const deleteCustomer = async (req, res) => {
   }
 };
 
-module.exports = { getAllCustomers, createCustomer, deleteCustomer };
+module.exports = { getAllCustomers, createCustomer, deleteCustomer };

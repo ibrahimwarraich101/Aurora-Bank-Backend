@@ -46,6 +46,9 @@ const { cleanupGuestSessions } = require("./utils/guestUtils");
 app.get("/", (req, res) => res.send("Aurora Bank CBS Backend running!"));
 
 app.use(async (req, res, next) => {
+  if (process.env.NODE_ENV === "production" && !process.env.MONGODB_URI) {
+    return res.status(503).json({ error: "Database configuration unavailable." });
+  }
   try {
     await connectDB();
   } catch (error) {
@@ -62,7 +65,8 @@ app.use(async (req, res, next) => {
 app.use((req, res, next) => {
   let guestDbName = null;
   const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
+  const publicAuth = /^\/auth\/(login|guest|forgot-password|reset-password)\/?$/i.test(req.path);
+  if (!publicAuth && authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
     try {
       const jwt = require('jsonwebtoken');

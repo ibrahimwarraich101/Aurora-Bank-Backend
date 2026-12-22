@@ -10,7 +10,7 @@ const AdminController = {
   async getReports(req, res) {
     try {
       // Monthly transactions (last 12 months)
-      const monthlyTransactions = await Transaction.TransactionInternal.aggregate([
+      const monthlyTransactions = await Transaction.get().aggregate([
         {
           $match: {
             dateTime: { $gte: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) }
@@ -28,7 +28,7 @@ const AdminController = {
       ]);
 
       // Monthly new customers (last 12 months)
-      const monthlyCustomers = await Customer.CustomerModel.aggregate([
+      const monthlyCustomers = await Customer.get().aggregate([
         {
           $match: {
             createdAt: { $gte: new Date(new Date().setFullYear(new Date().getFullYear() - 1)) }
@@ -45,7 +45,7 @@ const AdminController = {
       ]);
 
       // Employee performance table
-      const employeePerformance = await User.aggregate([
+      const employeePerformance = await User.get().aggregate([
         { $match: { role: 'employee' } },
         {
           $lookup: {
@@ -97,7 +97,7 @@ const AdminController = {
   // Get system settings
   async getSystemSettings(req, res) {
     try {
-      const settings = await SystemSettings.find();
+      const settings = await SystemSettings.get().find();
       const settingsObj = {};
       settings.forEach(s => { settingsObj[s.setting_key] = s.setting_value; });
       res.json({ success: true, data: settingsObj });
@@ -111,7 +111,7 @@ const AdminController = {
     try {
       const settings = req.body;
       for (const [key, value] of Object.entries(settings)) {
-        await SystemSettings.findOneAndUpdate(
+        await SystemSettings.get().findOneAndUpdate(
           { setting_key: key },
           { setting_value: value },
           { upsert: true }
