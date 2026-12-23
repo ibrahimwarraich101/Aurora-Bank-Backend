@@ -12,7 +12,7 @@ let connecting;
 const connectDB = async () => {
   if (mongoose.connection.readyState === 1) return mongoose;
   if (!connecting) {
-    const uri = process.env.MONGODB_URI ||
+    const uri = process.env.MONGODB_URI?.trim() ||
       (process.env.NODE_ENV !== "production" && "mongodb://localhost:27017/aurora_bank");
     if (!uri) throw new Error("MONGODB_URI is required");
     const connect = target => mongoose.connect(target, { serverSelectionTimeoutMS: 5000 });
@@ -21,7 +21,11 @@ const connectDB = async () => {
         if (!['ENOTFOUND', 'ENODATA'].includes(error.code)) throw error;
         const fallback = atlasFallback(uri, process.env.MONGODB_ATLAS_SEEDS);
         if (!fallback) {
-          console.warn('No matching Atlas seed list for database DNS failure');
+          // Log only a validated Atlas DNS name, never the URI or error message.
+          const host = String(error.hostname || '').replace(/^_mongodb\._tcp\./, '');
+          const atlasHost = /^[a-z0-9-]+\.[a-z0-9]+\.mongodb\.net$/i.test(host);
+          console.warn('Database DNS lookup failed', atlasHost ? host : 'unknown host',
+            process.env.MONGODB_ATLAS_SEEDS ? 'no matching seed domain' : 'no seed list');
           throw error;
         }
         console.warn('Atlas DNS discovery failed, using configured replica set');
