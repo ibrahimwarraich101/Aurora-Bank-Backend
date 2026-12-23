@@ -1,26 +1,12 @@
-const mongoose = require("mongoose");
-const bcrypt = require("bcryptjs");
-const { getActiveConnection } = require("../db");
+const { randomBytes } = require("node:crypto");
+const { asyncLocalStorage } = require("../db");
 
-// Session tracking schema for MAIN database
-const guestSessionSchema = new mongoose.Schema({
-  guestId: { type: String, required: true, unique: true },
-  dbName: { type: String, required: true },
-  role: { type: String, required: true },
-  createdAt: { type: Date, default: Date.now, expires: 7200 } // Auto-delete after 2 hours
-});
-
-const GuestSession = mongoose.model('GuestSession', guestSessionSchema);
-
-async function seedGuestData(conn, role) {
-  const dummyPassword = await bcrypt.hash("Guest@1234", 10);
-  
-  // We need to import schemas here or define them
-  const User = conn.model('User', require('../models/userModel').userSchema);
-  const Customer = conn.model('Customer', require('../models/customerModel').customerSchema);
-  const Account = conn.model('Account', require('../models/accountModel').accountSchema);
-  const Transaction = conn.model('Transaction', require('../models/transactionModel').transactionSchema);
-  const SystemSettings = conn.model('SystemSettings', require('../models/systemSettingsModel').schema); // Assuming it has schema exported
+async function seedGuestData(role) {
+  const dummyPassword = randomBytes(32).toString('hex');
+  const User = require('../models/userModel').get();
+  const Customer = require('../models/customerModel').get();
+  const Account = require('../models/accountModel').get();
+  const Transaction = require('../models/transactionModel').get();
 
   // Seed Users
   const adminGuest = await User.create({
@@ -61,44 +47,10 @@ async function seedGuestData(conn, role) {
 }
 
 async function setupGuestSession(role) {
-  const guestId = Math.random().toString(36).substring(2, 10);
-  const guestDbName = `aurora_guest_${guestId}`;
-  
-  try {
-    // 1. Get connection to the NEW database
-    const conn = mongoose.connection.useDb(guestDbName, { useCache: true });
-
-    // 2. Seed it
-    const guestUser = await seedGuestData(conn, role);
-
-    // 3. Record session in MAIN database
-    await GuestSession.create({ guestId, dbName: guestDbName, role });
-
-    return { guestDbName, guestUser, guestId };
-  } catch (error) {
-    console.error("Guest Setup Error:", error);
-    throw error;
-  }
+  const guestId = randomBytes(16).toString('hex');
+  const expiresAt = new Date(Date.now() + 7200000);
+  const guestUser = await asyncLocalStorage.run({ guestId, expiresAt }, () => seedGuestData(role));
+  return { guestId, guestUser };
 }
 
-async function cleanupGuestSessions() {
-  // Mongoose auto-deletes the GuestSession document due to 'expires' index.
-  // But we need to actually DROP the databases.
-  // We'll find databases that no longer have a session record.
-  try {
-    const sessions = await GuestSession.find({}, 'dbName');
-    const activeDbNames = sessions.map(s => s.dbName);
-
-    // This is a bit complex in MongoDB without listing all DBs.
-    // For now, we'll rely on the fact that guest DBs are ephemeral.
-    // A better way would be a separate cleanup job that lists all guest DBs.
-    console.log("Active guest sessions:", activeDbNames.length);
-  } catch (error) {
-    console.error("Cleanup Error:", error);
-  }
-}
-
-module.exports = {
-  setupGuestSession,
-  cleanupGuestSessions
-};
+module.exports = { setupGuestSession };

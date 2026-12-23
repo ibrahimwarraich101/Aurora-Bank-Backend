@@ -39,14 +39,12 @@ const auditLogRoutes = require("./routes/auditLogRoutes");
 const authRoutes = require("./routes/authRoutes");
 const employeeRoutes = require("./routes/employeeRoutes");
 const adminRoutes = require("./routes/adminRoutes");
-const { connectDB, asyncLocalStorage } = require("./db");
-const cron = require("node-cron");
-const { cleanupGuestSessions } = require("./utils/guestUtils");
+const { connectDB, mongoose } = require("./db");
 
 app.get("/", (req, res) => res.send("Aurora Bank CBS Backend running!"));
 
 app.use(async (req, res, next) => {
-  if (process.env.NODE_ENV === "production" && !process.env.MONGODB_URI) {
+  if (process.env.NODE_ENV === "production" && !process.env.AURORA_MONGODB_URI && !process.env.MONGODB_URI) {
     return res.status(503).json({ error: "Database configuration unavailable." });
   }
   try {
@@ -61,31 +59,15 @@ app.use(async (req, res, next) => {
   next();
 });
 
-// Extract Guest Session ID globally
-app.use((req, res, next) => {
-  let guestDbName = null;
-  const authHeader = req.headers.authorization;
-  const publicAuth = /^\/auth\/(login|guest|forgot-password|reset-password)\/?$/i.test(req.path);
-  if (!publicAuth && authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-    try {
-      const jwt = require('jsonwebtoken');
-      const payload = jwt.verify(token, process.env.JWT_SECRET || 'dev_secret_key');
-      if (payload.guestDbName) {
-        guestDbName = payload.guestDbName;
-      }
-    } catch(e) {}
+// A readiness check must reach MongoDB even on a warm function instance.
+app.get("/health", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 5000 });
+    res.json({ ready: true });
+  } catch {
+    res.status(503).json({ ready: false });
   }
-  
-  asyncLocalStorage.run({ guestDbName }, () => {
-    next();
-  });
-});
-
-// Run cleanup job every 30 minutes
-if (!process.env.VERCEL) cron.schedule("*/30 * * * *", () => {
-  console.log("🧹 Running scheduled guest session cleanup...");
-  cleanupGuestSessions();
 });
 
 // Assign routes

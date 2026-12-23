@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 process.env.NODE_ENV = 'production';
 process.env.VERCEL = '1';
 delete process.env.MONGODB_URI;
+delete process.env.AURORA_MONGODB_URI;
 const app = require('./index');
 const { mongoose } = require('./db');
 

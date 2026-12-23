@@ -6,6 +6,7 @@
       "use": "@vercel/node"
     }
   ],
+  "crons": [{ "path": "/health", "schedule": "15 5 * * *" }],
   "routes": [
     {
       "src": "/(.*)",

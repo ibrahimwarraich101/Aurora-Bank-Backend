@@ -12,7 +12,7 @@ let connecting;
 const connectDB = async () => {
   if (mongoose.connection.readyState === 1) return mongoose;
   if (!connecting) {
-    const uri = process.env.MONGODB_URI?.trim() ||
+    const uri = process.env.AURORA_MONGODB_URI?.trim() || process.env.MONGODB_URI?.trim() ||
       (process.env.NODE_ENV !== "production" && "mongodb://localhost:27017/aurora_bank");
     if (!uri) throw new Error("MONGODB_URI is required");
     const connect = target => mongoose.connect(target, { serverSelectionTimeoutMS: 5000 });
@@ -36,32 +36,14 @@ const connectDB = async () => {
   return connecting;
 };
 
-/**
- * Multi-tenant helper: Returns the connection for the current context
- */
-const getActiveConnection = () => {
-  const store = asyncLocalStorage.getStore();
-  if (store && store.guestDbName) {
-    // .useDb() returns a connection to the specific DB, reusing the same base connection pool
-    return mongoose.connection.useDb(store.guestDbName, { useCache: true });
-  }
-  return mongoose.connection;
-};
+const guestSchema = require('./utils/guestSchema');
 
-/**
- * Helper to get a model bound to the active connection.
- * It ensures that the model is registered on the specific connection (guest or main).
- */
-const getModel = (modelName, schema) => {
-  const conn = getActiveConnection();
-  // Check if model is already registered on this connection to avoid errors
-  return conn.models[modelName] || conn.model(modelName, schema);
-};
+function getModel(name, schema) {
+  const guest = !!asyncLocalStorage.getStore()?.guestId;
+  const conn = guest
+    ? mongoose.connection.useDb('aurora_bank_guests', { useCache: true })
+    : mongoose.connection;
+  return conn.models[name] || conn.model(name, guest ? guestSchema(schema, asyncLocalStorage) : schema);
+}
 
-module.exports = {
-  mongoose,
-  connectDB,
-  getActiveConnection,
-  getModel,
-  asyncLocalStorage
-};
+module.exports = { mongoose, connectDB, getModel, asyncLocalStorage };

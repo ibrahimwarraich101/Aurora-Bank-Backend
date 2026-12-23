@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const uri = process.env.TEST_MONGODB_URI;
 test('guest ownership, account operations, reports and isolation', {skip: !uri}, async t => {
   assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:\d+\//);
+  delete process.env.AURORA_MONGODB_URI;
   process.env.MONGODB_URI = uri;
   process.env.NODE_ENV = 'test';
   process.env.VERCEL = '1';
@@ -24,7 +25,9 @@ test('guest ownership, account operations, reports and isolation', {skip: !uri},
     assert.equal(response.status, status, path + ' ' + data.error);
     return data;
   }
+  assert.equal((await call('/health')).ready, true);
   token = (await call('/auth/guest', {role:'employee', recaptchaToken:'local'})).token;
+  const employeeId = require('jsonwebtoken').decode(token).guestId;
   assert.equal((await call('/dashboard/stats')).data.totalBalance, 170000);
   const customer = await call('/customers', {Name:'Test', Contact:'1234567', CNIC:'1112223334445'});
   assert.equal((await call('/customers'))[0].CustomerID, customer.id);
@@ -41,6 +44,12 @@ test('guest ownership, account operations, reports and isolation', {skip: !uri},
   token = null;
   token = (await call('/auth/guest', {role:'admin', recaptchaToken:'local'})).token;
   assert.equal((await call('/customers')).length,2);
+  assert.equal((await call('/dashboard/stats')).data.totalBalance,170000);
+  assert.equal((await call('/transactions')).length,2);
+  const guestDb = mongoose.connection.useDb('aurora_bank_guests', {useCache:true});
+  await guestDb.models.Account.init();
+  assert.ok((await guestDb.collection('accounts').indexes()).some(i => i.expireAfterSeconds === 0));
+  assert.equal(await guestDb.collection('accounts').countDocuments({guestId:{$in:[employeeId, require('jsonwebtoken').decode(token).guestId]}, expiresAt:{$type:'date'}}),5);
   for (const path of ['/dashboard/stats','/admin/reports','/admin/system-settings','/employees','/audit-logs']) await call(path);
   token = null;
   const email = Date.now() + '@example.invalid';

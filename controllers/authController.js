@@ -11,10 +11,10 @@ const guestLogin = async (req, res) => {
       return res.status(400).json({ error: "Role must be admin or employee" });
     }
 
-    const { guestDbName, guestUser, guestId } = await setupGuestSession(role);
+    const { guestUser, guestId } = await setupGuestSession(role);
 
     const token = jwt.sign(
-      { id: guestUser.id, name: guestUser.name, email: guestUser.email, role: guestUser.role, guestDbName, isGuest: true, guestId },
+      { id: guestUser.id, name: guestUser.name, email: guestUser.email, role: guestUser.role, isGuest: true, guestId },
       process.env.JWT_SECRET || "dev_secret_key",
       { expiresIn: "2h" }
     );
