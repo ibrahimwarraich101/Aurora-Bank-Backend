@@ -35,12 +35,12 @@ const login = async (req, res) => {
     const { email, password } = req.body;
     const UserModel = User.get();
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return res.status(400).json({ error: "Username/email and password are required" });
     }
 
     const user = await UserModel.findOne({
-      $or: [{ email: email }, { username: email }],
+      $or: [{ email: email.trim().toLowerCase() }, { username: email }, { email }],
       is_active: true
     });
 
@@ -60,7 +60,7 @@ const login = async (req, res) => {
       { expiresIn: "8h" }
     );
 
-    await AuditLog.logOperation({
+    if (user.role !== 'practice') await AuditLog.logOperation({
       Operation: 'LOGIN',
       TableAffected: 'users',
       User: user.email,

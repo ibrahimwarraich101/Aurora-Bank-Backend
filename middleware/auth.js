@@ -1,7 +1,7 @@
 const { asyncLocalStorage } = require("../db");
 const jwt = require("jsonwebtoken");
 
-const verifyToken = (req, res, next) => {
+const authenticate = (req, res, next, practice) => {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1]; // Bearer <token>
 
@@ -11,6 +11,7 @@ const verifyToken = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET || "dev_secret_key");
+    if (practice !== (decoded.role === 'practice')) return res.status(403).json({error: "Access denied."});
     req.user = decoded; // { id, name, email, role }
     if (decoded.isGuest) {
       if (!/^[a-f0-9]{32}$/.test(decoded.guestId) || !decoded.exp) {
@@ -26,6 +27,9 @@ const verifyToken = (req, res, next) => {
   }
 };
 
+const verifyToken = (req, res, next) => authenticate(req, res, next, false);
+const verifyPractice = (req, res, next) => authenticate(req, res, next, true);
+
 const requireAdmin = (req, res, next) => {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ error: "Access denied. Admin only." });
@@ -40,4 +44,4 @@ const requireEmployee = (req, res, next) => {
   next();
 };
 
-module.exports = { verifyToken, requireAdmin, requireEmployee };
+module.exports = { verifyToken, verifyPractice, requireAdmin, requireEmployee };
