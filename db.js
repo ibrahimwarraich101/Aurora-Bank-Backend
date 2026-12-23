@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { atlasFallback } = require('./utils/atlas');
 const dotenv = require("dotenv");
 const { AsyncLocalStorage } = require('async_hooks');
 
@@ -14,7 +15,18 @@ const connectDB = async () => {
     const uri = process.env.MONGODB_URI ||
       (process.env.NODE_ENV !== "production" && "mongodb://localhost:27017/aurora_bank");
     if (!uri) throw new Error("MONGODB_URI is required");
-    connecting = mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 })
+    const connect = target => mongoose.connect(target, { serverSelectionTimeoutMS: 5000 });
+    connecting = connect(uri)
+      .catch(error => {
+        if (!['ENOTFOUND', 'ENODATA'].includes(error.code)) throw error;
+        const fallback = atlasFallback(uri, process.env.MONGODB_ATLAS_SEEDS);
+        if (!fallback) {
+          console.warn('No matching Atlas seed list for database DNS failure');
+          throw error;
+        }
+        console.warn('Atlas DNS discovery failed, using configured replica set');
+        return connect(fallback);
+      })
       .finally(() => { connecting = undefined; });
   }
   return connecting;

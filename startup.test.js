@@ -21,3 +21,13 @@ test('cold start, unavailable database and retry', async t => {
   assert.equal((await fetch(base + '/accounts')).status, 401);
   assert.equal(connect.mock.callCount(), 2);
 });
+
+test('Atlas fallback preserves encoded credentials, database and TLS within the same cluster domain', () => {
+  const { atlasFallback } = require('./utils/atlas');
+  const uri = 'mongodb+srv://test:p%40ss@cluster.example.mongodb.net/bank?retryWrites=true';
+  const seeds = 'mongodb://a.example.mongodb.net:27017,b.example.mongodb.net:27017/?ssl=true&authSource=admin&replicaSet=rs';
+  assert.equal(atlasFallback(uri, seeds), seeds.replace('://', '://test:p%40ss@').replace('/?', '/bank?') + '&retryWrites=true');
+  assert.equal(atlasFallback(uri, seeds.replace('a.example', 'a.other')), null);
+  assert.equal(atlasFallback(uri, seeds.replace('ssl=true', 'ssl=false')), null);
+  assert.equal(atlasFallback(uri, undefined), null);
+});
